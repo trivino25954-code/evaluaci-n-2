@@ -10,7 +10,7 @@ Sitio publicado: https://USUARIO.github.io/evaluacion2-maquetacion/
 
 ## Resultado del verificador
 
-Pega aquí las dos últimas líneas de `node verificar-evaluacion.js --sin-api`:
+Pega aquí las dos últimas líneas de `node verificar-evaluacion.js --sin-api`
 
 ```
 ```
