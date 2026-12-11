@@ -1,20 +1,9 @@
 /*
- * app.js - JavaScript que construye la interfaz
- *
- * Los NOMBRES de las funciones y sus parámetros no se cambian: el
- * verificador las llama así. Lo que hay dentro lo escribes tú.
+ * app.js - JavaScript que construye la interfaz de Haciendas del Café
  *
  * Las funciones de los issues #3 y #4 (crearCard, generarHTML, filtrar,
  * buscar, ordenar, aplicarFiltros) NO tocan el DOM: reciben datos y
  * devuelven datos o texto. Solo actualizarVista() e iniciar() usan document.
- *
- * Consulta:
- *   https://developer.mozilla.org/es/docs/Web/JavaScript/Reference/Template_literals
- *   https://developer.mozilla.org/es/docs/Web/JavaScript/Reference/Global_Objects/Array/map
- *   https://developer.mozilla.org/es/docs/Web/JavaScript/Reference/Global_Objects/Array/filter
- *   https://developer.mozilla.org/es/docs/Web/JavaScript/Reference/Global_Objects/Array/sort
- *   https://developer.mozilla.org/es/docs/Web/API/EventTarget/addEventListener
- *   https://es.javascript.info/array-methods
  */
 
 // Estado de la interfaz: lo que la persona eligió en los controles.
@@ -28,21 +17,35 @@ const estado = {
  * Issue #3 - Datos a tarjetas
  * --------------------------------------------------------------- */
 
-// TODO: devuelve un TEXTO con el HTML de UNA tarjeta.
-// Debe tener: un article con clase card (dentro de una columna si tu
-// #catalogo no usa row-cols), la imagen con src = item.imagen y un alt
-// descriptivo, card-body, un h3 con clase card-title y el nombre,
-// un badge con la categoría, la descripción, el valor de
-// item[configuracion.campoOrden] con su etiqueta, y tus 2 campos propios.
+// Devuelve el HTML de UNA tarjeta. El article lleva las clases del manual
+// (border-0 shadow) y va dentro de una columna "col" porque #catalogo usa row-cols.
 function crearCard(item) {
-
+  const precio = '$ ' + item[configuracion.campoOrden].toLocaleString('es-CO');
+  return `
+    <div class="col">
+      <article class="card h-100 border-0 shadow">
+        <img src="${item.imagen}" class="card-img-top"
+             alt="Imagen de ${item.nombre} en ${item.municipio}" loading="lazy">
+        <div class="card-body d-flex flex-column">
+          <span class="badge badge-categoria align-self-start mb-2">${item.categoria}</span>
+          <h3 class="card-title">${item.nombre}</h3>
+          <p class="card-text">${item.descripcion}</p>
+          <p class="precio mt-auto mb-2">${configuracion.etiquetaValor}: <strong>${precio}</strong></p>
+          <ul class="list-unstyled small mb-0">
+            <li>Municipio: ${item.municipio}</li>
+            <li>Capacidad: ${item.capacidad} personas</li>
+          </ul>
+        </div>
+      </article>
+    </div>`;
 }
 
-// TODO: devuelve el HTML de TODAS las tarjetas de la lista (map + join).
-// Si la lista está vacía, devuelve un mensaje (por ejemplo un <p>) que
-// diga que no hay resultados.
+// Devuelve el HTML de TODAS las tarjetas (map + join) o un mensaje si no hay.
 function generarHTML(lista) {
-
+  if (lista.length === 0) {
+    return '<div class="col-12"><p class="text-center py-5">No hay resultados para tu búsqueda. Prueba con otra palabra o con otro tipo de alojamiento.</p></div>';
+  }
+  return lista.map(crearCard).join('');
 }
 
 /* ---------------------------------------------------------------
@@ -50,52 +53,98 @@ function generarHTML(lista) {
  * Ninguna de estas funciones modifica la lista que recibe.
  * --------------------------------------------------------------- */
 
-// TODO: devuelve solo los elementos de esa categoría.
-// Si categoria es 'todas', devuelve todos.
+// Quita tildes, espacios de los extremos y mayúsculas: "  Café " -> "cafe"
+function normalizar(texto) {
+  return String(texto)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+}
+
+// Solo los elementos de esa categoría. Con 'todas' devuelve todos (una copia).
 function filtrarPorCategoria(lista, categoria) {
-
+  if (categoria === 'todas') {
+    return [...lista];
+  }
+  return lista.filter((item) => item.categoria === categoria);
 }
 
-// TODO: devuelve los elementos cuyo nombre o descripcion contienen el
-// texto, sin importar mayúsculas ni espacios al inicio o al final.
-// Si el texto está vacío, devuelve todos.
+// Los que tienen el texto en nombre o descripcion. Texto vacío: todos.
 function buscarPorTexto(lista, texto) {
-
+  const buscado = normalizar(texto);
+  if (buscado === '') {
+    return [...lista];
+  }
+  return lista.filter((item) =>
+    normalizar(item.nombre).includes(buscado) ||
+    normalizar(item.descripcion).includes(buscado)
+  );
 }
 
-// TODO: devuelve una COPIA ordenada según el criterio:
-//   'nombre-asc'  A a Z por nombre (localeCompare)
-//   'valor-asc'   de menor a mayor según item[configuracion.campoOrden]
-//   'valor-desc'  de mayor a menor
+// Devuelve una COPIA ordenada (sort modifica el arreglo, por eso se copia antes).
 function ordenarItems(lista, criterio) {
-
+  const copia = [...lista];
+  const campo = configuracion.campoOrden;
+  if (criterio === 'valor-asc') {
+    return copia.sort((a, b) => a[campo] - b[campo]);
+  }
+  if (criterio === 'valor-desc') {
+    return copia.sort((a, b) => b[campo] - a[campo]);
+  }
+  return copia.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 }
 
-// TODO: aplica las tres funciones anteriores en cadena según el estado
-// ({ categoria, texto, orden }) y devuelve la lista resultante.
+// Las tres funciones anteriores en cadena: categoría -> texto -> orden.
 function aplicarFiltros(lista, estadoActual) {
-
+  const porCategoria = filtrarPorCategoria(lista, estadoActual.categoria);
+  const porTexto = buscarPorTexto(porCategoria, estadoActual.texto);
+  return ordenarItems(porTexto, estadoActual.orden);
 }
 
 /* ---------------------------------------------------------------
- * Issue #4 - Eventos (estas sí usan el DOM)
+ * Eventos e interfaz (estas funciones sí usan el DOM)
  * --------------------------------------------------------------- */
 
-// TODO: calcula la lista con aplicarFiltros(items, estado), pinta el
-// resultado en #catalogo con innerHTML y actualiza #contador
-// (por ejemplo "Mostrando 5 de 12 resultados").
+// Calcula la lista, la pinta en #catalogo y actualiza el #contador.
 function actualizarVista() {
-
+  const catalogo = document.getElementById('catalogo');
+  const contador = document.getElementById('contador');
+  const resultado = aplicarFiltros(items, estado);
+  catalogo.innerHTML = generarHTML(resultado);
+  contador.textContent = `Mostrando ${resultado.length} de ${items.length} resultados`;
 }
 
-// TODO: conecta los eventos y pinta por primera vez.
-//   click  en cada botón con data-categoria: actualiza estado.categoria
-//          y aria-pressed ("true" en el elegido, "false" en los demás)
-//   input  en #buscador: actualiza estado.texto
-//   change en #orden: actualiza estado.orden
-// Después de cada cambio llama a actualizarVista().
+// Conecta los eventos y pinta por primera vez.
 function iniciar() {
+  const botones = document.querySelectorAll('[data-categoria]');
+  const buscador = document.getElementById('buscador');
+  const orden = document.getElementById('orden');
 
+  // click en un filtro: guarda la categoría y marca aria-pressed
+  botones.forEach((boton) => {
+    boton.addEventListener('click', () => {
+      estado.categoria = boton.dataset.categoria;
+      botones.forEach((otro) => {
+        otro.setAttribute('aria-pressed', String(otro === boton));
+      });
+      actualizarVista();
+    });
+  });
+
+  // input en el buscador: filtra mientras se escribe
+  buscador.addEventListener('input', () => {
+    estado.texto = buscador.value;
+    actualizarVista();
+  });
+
+  // change en el select: cambia el orden
+  orden.addEventListener('change', () => {
+    estado.orden = orden.value;
+    actualizarVista();
+  });
+
+  actualizarVista();
 }
 
 // No cambies estas líneas: así el archivo también carga en el verificador,
